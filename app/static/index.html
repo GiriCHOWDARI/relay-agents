@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Relay — Multi-Agent Pipeline</title>
+<style>
+  :root{
+    --bg:#fdf8f3; --surface:#ffffff; --surface-muted:#fbf3ea;
+    --primary:#e8734a; --primary-hover:#d9623a; --primary-faint:#fbe7dd;
+    --text:#2d2a26; --text-muted:#6b6258; --text-faint:#a89d8f;
+    --border:#e7dccf; --radius-md:12px; --radius-lg:18px; --radius-pill:999px;
+    --shadow-sm:0 1px 3px rgba(45,42,38,0.08); --shadow-md:0 8px 24px rgba(45,42,38,0.10);
+    --ok:#2f7d55; --fail:#c0432d;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--text);
+  }
+  .shell{max-width:980px; margin:0 auto; padding:40px 24px 80px;}
+  header{display:flex; align-items:center; gap:10px; margin-bottom:6px;}
+  header .mark{
+    width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg, var(--primary), var(--primary-hover)); color:white; font-weight:700; font-size:14px;
+  }
+  header h1{font-size:21px; margin:0; letter-spacing:-0.01em;}
+  .tagline{color:var(--text-muted); font-size:14.5px; margin:4px 0 32px;}
+  .card{
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg);
+    box-shadow:var(--shadow-sm); padding:24px;
+  }
+  textarea{
+    width:100%; min-height:110px; border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:14px; font-size:14.5px; font-family:inherit; resize:vertical; background:var(--surface-muted);
+    color:var(--text);
+  }
+  textarea::placeholder{color:var(--text-faint);}
+  textarea:focus, button:focus-visible{outline:none; box-shadow:0 0 0 3px var(--primary-faint);}
+  .examples{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 0;}
+  .example-chip{
+    font-size:12.5px; color:var(--primary); background:var(--primary-faint); border:none;
+    border-radius:var(--radius-pill); padding:6px 12px; cursor:pointer;
+  }
+  .example-chip:hover{background:#f6d4c2;}
+  .run-row{display:flex; justify-content:flex-end; margin-top:14px;}
+  button.primary{
+    background:var(--primary); color:white; border:none; border-radius:var(--radius-pill);
+    padding:11px 22px; font-size:14.5px; font-weight:600; cursor:pointer;
+  }
+  button.primary:hover{background:var(--primary-hover);}
+  button.primary:disabled{opacity:0.6; cursor:default;}
+  .section-title{font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-faint); margin:28px 0 12px; font-weight:700;}
+  .trace{display:flex; flex-direction:column; gap:10px;}
+  .step{
+    display:flex; gap:12px; border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:12px 14px; background:var(--surface-muted); opacity:0; transform:translateY(6px);
+    animation:fade-in 0.35s ease forwards;
+  }
+  @keyframes fade-in{to{opacity:1; transform:translateY(0);}}
+  .step .badge{
+    flex:0 0 auto; width:86px; font-size:11.5px; font-weight:700; color:white;
+    background:var(--primary); border-radius:999px; padding:4px 0; text-align:center; height:fit-content;
+  }
+  .step .summary{font-size:13.5px; line-height:1.5; color:var(--text); white-space:pre-wrap;}
+  .result{margin-top:20px; border-top:1px dashed var(--border); padding-top:18px;}
+  .result .reply{font-size:14.5px; line-height:1.6; background:#fff3e8; border:1px solid var(--primary-faint); border-radius:var(--radius-md); padding:14px 16px;}
+  .pill{display:inline-block; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; margin-right:6px;}
+  .pill.ok{background:#e4f3ea; color:var(--ok);}
+  .pill.fail{background:#fbe2dc; color:var(--fail);}
+  .pill.type{background:var(--primary-faint); color:var(--primary);}
+  .meta-row{margin-bottom:10px;}
+  .patch{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; background:#201d1a; color:#f3ece3;
+    border-radius:var(--radius-md); padding:14px; overflow-x:auto; white-space:pre;
+  }
+  .empty{color:var(--text-faint); font-size:13.5px; font-style:italic;}
+  footer{margin-top:40px; font-size:12px; color:var(--text-faint); text-align:center;}
+  footer a{color:var(--primary); text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="mark">R</div>
+    <h1>Relay</h1>
+  </header>
+  <p class="tagline">A multi-agent pipeline (LangGraph + Groq): triage &rarr; research &rarr; code a fix &rarr; review (retry on failure) &rarr; reply.</p>
+
+  <div class="card">
+    <textarea id="ticket" placeholder="Describe a bug, a feature request, or ask a question — e.g. &quot;The app crashes with a traceback when I submit an empty list.&quot;"></textarea>
+    <div class="examples">
+      <button class="example-chip" data-text="The app crashes with a traceback when I submit an empty list of items.">Bug example</button>
+      <button class="example-chip" data-text="Please add support for exporting results as a CSV file.">Feature example</button>
+      <button class="example-chip" data-text="What file formats can I upload to the knowledge base?">Question example</button>
+    </div>
+    <div class="run-row">
+      <button class="primary" id="run-btn">Run the pipeline</button>
+    </div>
+  </div>
+
+  <div class="section-title">Agent trace</div>
+  <div class="card">
+    <div id="trace" class="trace"><p class="empty">No run yet — submit a ticket above to see each agent's step.</p></div>
+    <div id="result" class="result" style="display:none;">
+      <div class="meta-row" id="meta"></div>
+      <div class="reply" id="reply"></div>
+      <div id="patch-wrap" style="margin-top:14px; display:none;">
+        <div class="section-title" style="margin:0 0 8px;">Final patch</div>
+        <div class="patch" id="patch"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Built with FastAPI + LangGraph + Groq, deployed on Zoho Catalyst AppSail. <a href="https://github.com/GiriCHOWDARI" target="_blank">GitHub</a></footer>
+</div>
+
+<script>
+const ticketEl = document.getElementById('ticket');
+const runBtn = document.getElementById('run-btn');
+const traceEl = document.getElementById('trace');
+const resultEl = document.getElementById('result');
+const metaEl = document.getElementById('meta');
+const replyEl = document.getElementById('reply');
+const patchWrap = document.getElementById('patch-wrap');
+const patchEl = document.getElementById('patch');
+
+document.querySelectorAll('.example-chip').forEach(btn => {
+  btn.addEventListener('click', () => { ticketEl.value = btn.dataset.text; });
+});
+
+function renderTrace(steps) {
+  traceEl.innerHTML = '';
+  steps.forEach((step, i) => {
+    const div = document.createElement('div');
+    div.className = 'step';
+    div.style.animationDelay = (i * 0.12) + 's';
+    div.innerHTML = `<div class="badge">${step.agent}</div><div class="summary">${escapeHtml(step.summary)}</div>`;
+    traceEl.appendChild(div);
+  });
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.innerText = s;
+  return d.innerHTML;
+}
+
+async function runPipeline() {
+  const text = ticketEl.value.trim();
+  if (!text) { ticketEl.focus(); return; }
+  runBtn.disabled = true;
+  runBtn.textContent = 'Running…';
+  resultEl.style.display = 'none';
+  traceEl.innerHTML = '<p class="empty">Running the pipeline…</p>';
+
+  try {
+    const res = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket_text: text })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      traceEl.innerHTML = `<p class="empty">Error: ${escapeHtml(err.detail || res.statusText)}</p>`;
+      return;
+    }
+    const data = await res.json();
+    renderTrace(data.trace || []);
+
+    metaEl.innerHTML =
+      `<span class="pill type">${data.ticket_type || 'unknown'}</span>` +
+      (data.review_passed === null ? '' :
+        data.review_passed
+          ? `<span class="pill ok">Review passed</span>`
+          : `<span class="pill fail">Review did not pass after ${data.retry_count} attempt(s)</span>`);
+    replyEl.textContent = data.final_reply || '';
+    if (data.patch) {
+      patchWrap.style.display = 'block';
+      patchEl.textContent = data.patch;
+    } else {
+      patchWrap.style.display = 'none';
+    }
+    resultEl.style.display = 'block';
+  } catch (e) {
+    traceEl.innerHTML = `<p class="empty">Network error: ${escapeHtml(String(e))}</p>`;
+  } finally {
+    runBtn.disabled = false;
+    runBtn.textContent = 'Run the pipeline';
+  }
+}
+
+runBtn.addEventListener('click', runPipeline);
+</script>
+</body>
+</html>
