@@ -9,6 +9,12 @@ It combines three workflow patterns people usually build separately — a resear
 assistant, an autonomous "coding crew", and a support/ops triage bot — into one
 linear graph with a real conditional retry loop.
 
+## Documentation
+
+[`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) — architecture, the full agent graph, and a
+glossary of every non-obvious term used in this project (conditional edges, the retry loop,
+pluggable persistence, and more).
+
 ## How it works
 
 ```
