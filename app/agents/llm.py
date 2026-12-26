@@ -24,17 +24,33 @@ class GroqClient(LLMClient):
         if not api_key:
             raise RuntimeError("GROQ_API_KEY is not set")
         self._model = ChatGroq(
-            model=model or os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant"),
+            model=model or os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"),
             api_key=api_key,
             temperature=0.2,
         )
 
     def complete(self, system_prompt: str, user_prompt: str) -> str:
+        from groq import RateLimitError
         from langchain_core.messages import SystemMessage, HumanMessage
-
-        resp = self._model.invoke(
-            [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+        from tenacity import (
+            retry,
+            retry_if_exception_type,
+            stop_after_attempt,
+            wait_exponential,
         )
+
+        @retry(
+            retry=retry_if_exception_type(RateLimitError),
+            stop=stop_after_attempt(5),
+            wait=wait_exponential(multiplier=1, min=1, max=20),
+            reraise=True,
+        )
+        def _invoke():
+            return self._model.invoke(
+                [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+            )
+
+        resp = _invoke()
         return resp.content if isinstance(resp.content, str) else str(resp.content)
 
 
